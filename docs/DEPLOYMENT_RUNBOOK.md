@@ -75,19 +75,19 @@ flowchart TD
 
 ## 4. Platform Constraints & Operational Boundaries
 
-1. **Payload Size Boundaries**:
-   - Vercel Serverless Functions enforce a strict **4.5 MB** maximum payload limit for request bodies and responses.
-   - TraceHarbor configures `max_request_body_bytes = 4194304` (4 MB) in `apps/api/app/core/config.py`, rejecting oversized uploads before the platform threshold is crossed.
-   - All dataset and telemetry batch endpoints enforce strict pagination (`limit` default 50, maximum 100), keeping typical responses under 50 KB.
-2. **Execution Duration**:
-   - Vercel Hobby serverless functions have a 10s default execution timeout (max 60s).
-   - Long-running async background tasks do not persist indefinitely; mutating long-running operations are disabled for public demo users (HTTP 403) and immediate responses are returned.
-3. **Client IP & Anti-Spoofing on Vercel**:
-   - Vercel's edge network overwrites `X-Forwarded-For` with the true connecting client IP address, preventing client-side spoofing.
-   - In addition, Vercel injects `X-Vercel-Forwarded-For`.
-   - The rate limiter resolves `X-Vercel-Forwarded-For` and Vercel's verified `X-Forwarded-For` when `PROXY_HEADERS_ENABLED=true`. Untrusted direct client connections ignore forwarded headers.
-4. **Rate Limiting Concurrency**:
-   - The in-memory sliding window rate limiter operates within each ephemeral serverless instance. Under free-tier serverless auto-scaling, this protects individual worker containers from query flooding without requiring a billable Redis cluster.
+1. **Payload Size Boundaries (Platform vs Application)**:
+   - Vercel Serverless Functions wrap incoming requests into a base64-encoded invocation envelope capped at **~4.5 MB**. In live testing against `https://traceharbor-api.vercel.app`, a `4.25 MB` payload exceeded Vercel's platform invocation limit and failed at Vercel's edge (`500 FUNCTION_INVOCATION_FAILED`) before reaching FastAPI's `ContentLengthLimitMiddleware`.
+   - TraceHarbor configures `max_request_body_bytes = 4194304` (4 MB) in `apps/api/app/core/config.py`, enforcing HTTP 413 cleanly locally and for requests under Vercel's platform envelope. **Recommendation**: Keep client/SDK telemetry batches and dataset uploads comfortably below **3 MB**.
+   - All dataset and telemetry endpoints enforce strict pagination (`limit` default 50, max 100), keeping typical JSON responses well under 50 KB.
+2. **Cold Starts, Auto-Suspend & Execution Duration**:
+   - Neon Free auto-suspends compute after 5 minutes of inactivity, and Vercel Hobby serverless Python functions cold-start when idle, adding ~3–6 seconds latency to the first request after idle periods.
+   - Background tasks run via in-process `asyncio` and do not persist across ephemeral serverless invocations; mutating/background operations remain disabled for public demo callers (`HTTP 403`).
+3. **Client IP, Anti-Spoofing & Per-Instance Rate Limiting**:
+   - Vercel Edge injects `X-Vercel-Forwarded-For` and overwrites `X-Forwarded-For` with the connecting client IP.
+   - `get_client_ip()` resolves `X-Vercel-Forwarded-For` and rightmost `X-Forwarded-For` when `PROXY_HEADERS_ENABLED=true`, rejecting spoofed values from untrusted peers.
+   - Without an external paid Redis service, the bounded LRU rate limiter (`MAX_KEYS = 10,000`) maintains counters **per serverless instance** rather than globally across concurrent containers.
+4. **Failure Search Fallback**:
+   - When `EMBEDDING_PROVIDER` is unset, `/v1/failures/search` automatically uses zero-cost `lexical_fallback` (Token Jaccard) rather than calling external paid embedding APIs.
 
 ---
 
@@ -126,14 +126,14 @@ python -c "import secrets; print(secrets.token_hex(16))"
 2. Click **Create Project**:
    - **Project Name**: `traceharbor-prod`
    - **Postgres Version**: `16`
-   - **Region**: Select region closest to Render (e.g. `US East (Ohio)` / `us-east-2` if Render is in `Oregon`/`Ohio`, or `Frankfurt` if Render is in `Frankfurt`).
+   - **Region**: Select AWS region closest to your users and Vercel edge (e.g. `Asia Pacific (Singapore)` / `aws-ap-southeast-1`, or `US East`).
 3. Neon automatically provisions the primary database and displays connection credentials.
 4. Copy the connection string. Neon provides:
-   - Pooled connection string (`-pooler` in hostname): Recommended for FastAPI asyncpg connection pool.
-   - Example format: `postgresql://th_owner:<PASSWORD>@ep-xyz-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require`
-5. Prefix with `postgresql+asyncpg://` for SQLAlchemy:
+   - Pooled connection string (`-pooler` in hostname): Recommended for FastAPI asyncpg serverless connection pool.
+   - Example format: `postgresql://th_owner:<PASSWORD>@ep-xyz-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require`
+5. `normalize_async_database_url` in `apps/api/app/core/database.py` automatically normalizes `postgresql://` and `?sslmode=require` for SQLAlchemy + `asyncpg`, or you can prefix with `postgresql+asyncpg://`:
    ```text
-   postgresql+asyncpg://th_owner:<PASSWORD>@ep-xyz-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require
+   postgresql+asyncpg://th_owner:<PASSWORD>@ep-xyz-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require
    ```
 
 ---
@@ -213,13 +213,13 @@ The backend is deployed as a serverless ASGI application via Vercel's native Pyt
    - **Project Name**: `traceharbor-api`
    - **Framework Preset**: `Other`
    - **Root Directory**: `apps/api`
-   - **Build Command**: *(leave empty; Vercel detects requirements.txt)*
+   - **Build Command**: *(leave empty; Vercel Python builder installs dependencies from `apps/api/pyproject.toml`)*
    - **Output Directory**: *(leave default)*
 4. Configure Environment Variables in Vercel for the Backend:
 
 | Key | Value / Recommendation | Note |
 |:---|:---|:---|
-| `DATABASE_URL` | `postgresql+asyncpg://<USER>:<PASS>@<HOST>/<DB>?sslmode=require` | Use Neon pooled connection URL (`-pooler`) |
+| `DATABASE_URL` | `postgresql://<USER>:<PASS>@<HOST>-pooler.<REGION>.aws.neon.tech/neondb?sslmode=require` | Neon pooled URL (`normalize_async_database_url` handles `asyncpg`, `ssl`, & `statement_cache_size=0`) |
 | `DB_POOL_SIZE` | `2` | Optimized for serverless functions |
 | `DB_MAX_OVERFLOW` | `3` | Prevents Neon connection exhaustion |
 | `DB_POOL_RECYCLE` | `300` | Recycles idle connections cleanly |
@@ -227,16 +227,16 @@ The backend is deployed as a serverless ASGI application via Vercel's native Pyt
 | `DEBUG` | `false` | Enforces production mode |
 | `DEMO_MODE` | `true` | Enables safe public demo mode |
 | `DEMO_PROJECT_ID` | `00000000-0000-4000-a000-000000000001` | Fixed UUID for the demo tenant |
-| `CORS_ORIGINS` | `https://traceharbor-web.vercel.app` | Set to your Vercel frontend URL |
+| `CORS_ORIGINS` | `["https://traceharbor-web.vercel.app"]` | JSON array required by `pydantic-settings` v2 for `list[str]` env vars |
 | `RATE_LIMIT_ENABLED` | `true` | Enables anti-abuse rate limiter |
-| `RATE_LIMIT_DEMO_PER_MINUTE` | `60` | 60 requests/minute for demo users |
-| `RATE_LIMIT_AUTH_PER_MINUTE` | `300` | 300 requests/minute for authenticated users |
-| `MAX_REQUEST_BODY_BYTES` | `4500000` | 4.5 MB serverless function payload limit |
-| `PROXY_HEADERS_ENABLED` | `true` | Honors reverse proxy headers |
-| `TRUSTED_PROXIES` | `127.0.0.1,::1,testclient` | Reverse proxy trust list |
+| `RATE_LIMIT_DEMO_PER_MINUTE` | `60` | 60 requests/minute per instance for demo visitors |
+| `RATE_LIMIT_AUTH_PER_MINUTE` | `300` | 300 requests/minute per instance for authenticated keys |
+| `MAX_REQUEST_BODY_BYTES` | `4194304` | 4 MB application guard (keep payloads below ~3 MB for Vercel envelope) |
+| `PROXY_HEADERS_ENABLED` | `true` | Honors Vercel reverse proxy headers |
+| `TRUSTED_PROXIES` | `["127.0.0.1","::1","testclient"]` | JSON array format for `pydantic-settings` v2 |
 | `LOG_LEVEL` | `INFO` | Standard structured logging |
 
-5. Deploy. Record the assigned backend URL (e.g. `https://traceharbor-api.vercel.app`).
+5. Deployed live URL: **`https://traceharbor-api.vercel.app`**.
 
 ---
 
@@ -252,7 +252,7 @@ The frontend is deployed on Vercel's Edge/Next.js hosting with zero hosting cost
    - **Root Directory**: `apps/web`
    - **Build Command**: `npm run build`
    - **Output Directory**: `.next`
-   - **Node.js Version**: `20.x`
+   - **Node.js Version**: `22.x` (20.x+ supported)
 4. Configure Environment Variables in Vercel for the Frontend:
 
 | Key | Value | Note |
@@ -261,7 +261,7 @@ The frontend is deployed on Vercel's Edge/Next.js hosting with zero hosting cost
 | `NEXT_PUBLIC_API_URL` | `https://traceharbor-api.vercel.app` | Secondary alias for API base URL |
 | `NEXT_PUBLIC_DEMO_KEY` | *(leave empty)* | Triggers automatic unauthenticated demo access |
 
-5. Deploy. Record the assigned frontend URL (e.g. `https://traceharbor-web.vercel.app`).
+5. Deployed live URL: **`https://traceharbor-web.vercel.app`**.
 6. If the assigned frontend URL differs from `CORS_ORIGINS`, update `CORS_ORIGINS` in the backend project settings.
 
 ---
@@ -324,10 +324,10 @@ curl -i -X POST https://traceharbor-api.vercel.app/v1/ingest/spans \
 Execute the non-mutating demo verification suite against the live deployment:
 
 ```bash
-python scripts/demo_walkthrough.py --base-url https://traceharbor-api.onrender.com --verify-demo
+python scripts/demo_walkthrough.py --base-url https://traceharbor-api.vercel.app --verify-demo
 ```
 
-*Expected Result*: All 10 verification steps succeed with `[PASS]`, confirming end-to-end operational health.
+*Verified Result*: All 4 verification stages passed against `https://traceharbor-api.vercel.app`, confirming `/healthz`, `/readyz`, synthetic demo reads, HTTP 403 write blocking, and cross-tenant rejection.
 
 ---
 
@@ -335,34 +335,36 @@ python scripts/demo_walkthrough.py --base-url https://traceharbor-api.onrender.c
 
 If unexpected errors occur during deployment:
 
-1. **Frontend Rollback (Vercel)**:
-   - In Vercel Dashboard -> **Deployments**, click the previous successful deployment -> **Instant Rollback**.
-2. **Backend Rollback (Render)**:
-   - In Render Dashboard -> **Deploys**, click the prior working build -> **Rollback to this deploy**.
-3. **Database Schema Rollback (Alembic)**:
-   - To roll back a migration:
+1. **Frontend Rollback (`traceharbor-web`)**:
+   - In Vercel Dashboard -> **Deployments**, select a prior working deployment -> **Instant Rollback**.
+2. **Backend Rollback (`traceharbor-api`)**:
+   - In Vercel Dashboard -> **Deployments**, select the prior working Python deployment -> **Instant Rollback**.
+3. **Database Schema Rollback (Alembic via Direct Connection)**:
+   - Run against the Neon **direct** (non-pooled) URL:
      ```bash
      cd apps/api
-     DATABASE_URL="..." alembic downgrade -1
+     $env:DATABASE_URL="<DIRECT_NEON_URL>"
+     python -m alembic downgrade -1
      ```
-4. **Data Reset**:
-   - To cleanly re-seed synthetic data:
+4. **Data Re-Seed (Clean Demo DB Only)**:
+   - Only use `--reset` on the isolated demo project:
      ```bash
-     DATABASE_URL="..." python scripts/seed_demo_data.py --reset
+     $env:DATABASE_URL="<DIRECT_NEON_URL>"
+     python scripts/seed_demo_data.py --reset
      ```
 
 ---
 
-## 18. Post-Deployment Security Checklist
+## 18. Post-Deployment Security Verification (Completed)
 
-- [ ] `DEBUG=false` confirmed on Render.
-- [ ] `DEMO_MODE=true` confirmed on Render.
-- [ ] `DEMO_PROJECT_ID` set to `00000000-0000-4000-a000-000000000001`.
-- [ ] `PROXY_HEADERS_ENABLED=true` set on Render.
-- [ ] `CORS_ORIGINS` strictly set to the Vercel domain (no wildcard `*`).
-- [ ] `NEXT_PUBLIC_*` contains zero secret tokens (`th_live_*`, `sk-*`, database credentials).
-- [ ] Mutation endpoints (`POST`, `PUT`, `PATCH`, `DELETE`) return `HTTP 403` to unauthenticated callers.
-- [ ] Rate limiting active (`X-RateLimit-Limit`, `X-RateLimit-Remaining` headers present in responses).
-- [ ] Request bodies > 10 MB rejected with `HTTP 413`.
-- [ ] Database credentials not logged in Render runtime logs (verified via log redaction).
+- [x] `DEBUG=false` confirmed on `traceharbor-api`.
+- [x] `DEMO_MODE=true` confirmed on `traceharbor-api`.
+- [x] `DEMO_PROJECT_ID` set to `00000000-0000-4000-a000-000000000001`.
+- [x] `PROXY_HEADERS_ENABLED=true` set on `traceharbor-api`.
+- [x] `CORS_ORIGINS` strictly set to `["https://traceharbor-web.vercel.app"]` (no wildcard `*`).
+- [x] `NEXT_PUBLIC_*` contains zero secret tokens (`th_live_*`, `sk-*`, database credentials).
+- [x] Mutation endpoints (`POST`, `PUT`, `PATCH`, `DELETE`) return `HTTP 403` to unauthenticated callers; `/v1/ingest/spans` returns `HTTP 401`.
+- [x] Rate limiting active (`X-RateLimit-Limit`, `X-RateLimit-Remaining` headers verified on live responses; per-instance on serverless).
+- [x] Application payload guard (`4 MB`) verified locally; Vercel ~4.5 MB invocation envelope documented.
+- [x] Database credentials stored only as Vercel encrypted secrets and never logged or committed.
 

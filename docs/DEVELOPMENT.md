@@ -113,11 +113,13 @@ alembic revision -m "add_new_feature_table"
 ```
 
 Migration history:
-- `001_initial_schema`: Base tables (users, projects, api_keys, runs, spans, alerts) & pgvector extension
-- `002_phase3_evaluations`: Golden datasets, test cases, experiments, evaluator results
-- `003_phase4_analytics_alerts`: Metric aggregates, alert history, notification channels
-- `004_phase5_safety`: Adversarial safety datasets, red-team campaigns, safety test results
-- `005_phase6_failure_intelligence`: Normalized failure events, persistent vector clusters, triage audit log
+- `001_initial_schema`: Base tables (`users`, `projects`, `api_keys`, `runs`, `spans`)
+- `002_evaluation_engine`: Golden datasets, test cases, experiments, evaluator results
+- `003_analytics_and_alerts`: Alert rules and incident history
+- `004_safety_module`: Adversarial safety campaigns and red-team test results
+- `005_failure_intelligence`: Initializes `pgvector` (`vector` extension), normalized failure events, persistent vector clusters, and triage audit log
+
+> **Neon PostgreSQL URL Compatibility**: `normalize_async_database_url` in `apps/api/app/core/database.py` (used by runtime SQLAlchemy, `alembic/env.py`, and `scripts/seed_demo_data.py`) automatically translates `postgres://` / `postgresql://` to `postgresql+asyncpg://`, maps `sslmode=require` into `connect_args["ssl"]`, strips libpq-only `channel_binding` flags, and disables `asyncpg` prepared statement caching (`statement_cache_size=0`) on Neon `-pooler` endpoints.
 
 ---
 
@@ -126,13 +128,14 @@ Migration history:
 ### Backend Quality Checks
 ```bash
 # Linting & import sorting
-ruff check apps/api/app
+cd apps/api
+ruff check app api
 
-# Fast in-memory unit & API tests (113 tests)
-pytest apps/api/app/tests -v -m "not integration"
+# Fast in-memory unit & API tests (153 tests)
+pytest -v -m "not integration"
 
-# PostgreSQL & pgvector integration tests (requires Docker/PostgreSQL)
-pytest apps/api/app/tests -v -m "integration"
+# PostgreSQL 16 & pgvector integration tests (11 tests, requires Docker/PostgreSQL)
+pytest -v -m "integration"
 ```
 
 ### Python SDK Quality Checks
@@ -154,11 +157,11 @@ npm run lint
 npm run build
 ```
 
-### End-to-End Demonstration Script
+### End-to-End & Public Demo Verification Scripts
 ```bash
-# Runs the full 9-step lifecycle walkthrough in-process
+# Runs the full 9-subsystem lifecycle walkthrough in-process
 python scripts/demo_walkthrough.py --in-memory
 
-# Or against a running local or staging server
-python scripts/demo_walkthrough.py --base-url http://127.0.0.1:8000
+# Or verify a running / live read-only demo backend without mutating state
+python scripts/demo_walkthrough.py --verify-demo --base-url http://127.0.0.1:8000
 ```

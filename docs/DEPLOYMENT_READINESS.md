@@ -1,29 +1,32 @@
 # TraceHarbor — Deployment Readiness & Production Release Package
 
-**Version**: v0.1.0-rc2  
-**Implementation Phase**: Phase 12 — Deployment Preflight and Release Package  
-**Status**: Ready for Deployment Review (No Cloud Resources Provisioned, Preflight Audit & Local Verification Only)  
-**Proposed Hosting**: Vercel Project 1 (Next.js Frontend, Hobby $0) + Vercel Project 2 (FastAPI Serverless Backend, Hobby $0) + Neon (PostgreSQL 16 + pgvector, Free $0)  
+- **Version**: v0.1.0-rc2 + Post-Deployment Hardening
+- **Implementation Phase**: Stage 16 — Post-Deployment Audit & Release Preparation
+- **Status**: Live Zero-Cost Deployment Verified (`$0.00 / mo`)
+- **Live Hosting**: Vercel Hobby (Frontend `https://traceharbor-web.vercel.app` & Python 3.12 Backend `https://traceharbor-api.vercel.app`) + Neon Free (`traceharbor-prod`, `aws-ap-southeast-1`, PostgreSQL 16 + `pgvector 0.8.7`)
 
 ---
 
 ## 1. Executive Summary
 
-TraceHarbor has completed the Phase 12 Deployment Preflight and Production Security Hardening. All platform components, route authorizations, tenant boundaries, abuse protections, and release automation scripts have been audited and verified locally.
+TraceHarbor is deployed live on strictly **$0.00/month** free-tier infrastructure and verified end-to-end across backend, database, Python SDK, and Next.js frontend.
 
 ### Repository Baseline & Verification Overview:
-- **Repository Branch & HEAD**: `main` at commit `fa0b048` (clean linear history preserved).
-- **Git Tags**: Existing release candidate tags `v0.1.0-rc1` and `v0.1.0-rc2` remain intact and untouched. Zero commits, zero pushes, and zero tag alterations performed.
+- **Repository Branch & Base Commit**: `main` at `4e74079` (GitHub Actions CI Run `50243600165`: 4/4 jobs passed). Pending local edits: `apps/api/pyproject.toml` (`httpx>=0.27.0` runtime dependency), live screenshots (`docs/assets/screenshots/live/`), and Stage 16 documentation updates.
+- **Git Tags**: Existing release candidate tags `v0.1.0-rc1` and `v0.1.0-rc2` remain intact and untouched.
 - **Automated Tests**:
-  - **Backend**: **150 passed**, **11 skipped** (PostgreSQL 16 + pgvector integration tests requiring container), **0 failed**.
-  - **Python SDK**: **10 passed**, **0 failed**.
-  - **Total Automated Tests**: **160 passed**, **11 skipped**, **0 failed**.
+  - **Backend (Local)**: **153 passed**, **11 deselected** (`integration` marker requiring live PostgreSQL container), **0 failed**.
+  - **Backend PostgreSQL + pgvector Integration (CI)**: **11 passed** on `pgvector/pgvector:pg16` in GitHub Actions Run `50243600165`.
+  - **Python SDK (Local & CI)**: **10 passed**, **0 failed**.
+  - **Total Automated Tests**: **174 tests** (153 unit + 11 CI Postgres integration + 10 SDK).
 - **Frontend Quality**:
   - TypeScript typecheck (`tsc --noEmit`): 0 errors.
   - ESLint (`next lint`): 0 warnings, 0 errors.
-  - Next.js Production Build (`next build`): 18 static/dynamic routes compiled and optimized cleanly with build-time secret scanning enabled.
-- **In-Memory E2E Walkthrough**: Complete 9-subsystem validation passing (`python scripts/demo_walkthrough.py --in-memory`).
-- **Private Demo Seeding Workflow**: Deterministic, idempotent seeding script ([seed_demo_data.py](file:///d:/TraceHarbor/scripts/seed_demo_data.py)) verified with transaction rollback and non-demo tenant isolation.
+  - Next.js Production Build (`next build`): 18 static/dynamic routes compiled cleanly with build-time secret scanning enabled.
+- **Live Cloud Verification**:
+  - `https://traceharbor-api.vercel.app/healthz` and `/readyz` (`database: ok`) verified `200 OK`.
+  - `python scripts/demo_walkthrough.py --verify-demo --base-url https://traceharbor-api.vercel.app` passed all read-only, mutation-block (`403`), and cross-tenant isolation (`403`) checks.
+  - Headless Chromium live UI audit confirmed all 12 verified routes on `https://traceharbor-web.vercel.app` load synthetic demo data with 0 console or network errors.
 
 ---
 
@@ -56,39 +59,29 @@ The following matrix distinguishes between features implemented in code, documen
 | **Hosted Demo Verifier** | **Implemented & Tested** | `scripts/demo_walkthrough.py --verify-demo` | Non-mutating verification suite |
 | **Database Migrations (001–005)** | **Implemented & Tested** | `apps/api/alembic/versions/` (5 revisions committed) | Validated in integration tests & CI workflow |
 | **Controlled Release Migration** | **Documented (Pre-Deploy)** | Documented in Section 7 below; separate from replica startup | Local isolated DB testing |
-| **Managed Cloud Infrastructure** | **Requires Manual Hosting Config** | Proposed Neon + Render + Vercel setup | To be executed upon explicit user approval |
+| **Managed Cloud Infrastructure** | **Live & Verified ($0.00/mo)** | Neon Free (`traceharbor-prod`) + Vercel Hobby (`traceharbor-api`, `traceharbor-web`) | Verified live via probes, `--verify-demo`, and headless UI screenshots |
 
 ---
 
 ## 3. Reverse Proxy Rate Limiting & Multi-Replica Architectural Review
 
 ### 3.1 Reverse Proxy Client IP Anti-Spoofing Architecture
-In a reverse-proxy environment (e.g. Render, Cloudflare, AWS ALB), client requests pass through an intermediate proxy before reaching the FastAPI ASGI server:
+In a reverse-proxy environment (Vercel Edge, Cloudflare, Envoy), client requests pass through an edge proxy before reaching the FastAPI ASGI server:
 1. **The Spoofing Threat**: If the application blindly reads the leftmost IP from `X-Forwarded-For`, an attacker can send `X-Forwarded-For: 1.1.1.1` (or rotate arbitrary IPs per request) to completely evade per-IP rate limits.
-2. **Reverse Proxy Chaining Behavior**: When a request passes through a trusted reverse proxy (such as Render's Envoy proxy), the proxy appends the real connecting IP to the right side of `X-Forwarded-For`:
+2. **Reverse Proxy Chaining Behavior**: Vercel Edge overwrites `X-Forwarded-For` and injects `X-Vercel-Forwarded-For` with the real connecting IP, while downstream proxies append the connecting IP on the right:
    $$\text{X-Forwarded-For: } \langle\text{client-injected-ip}\rangle, \langle\text{real-client-ip}\rangle$$
 3. **Application Enforcement**:
    - `get_client_ip()` in [rate_limit.py](file:///d:/TraceHarbor/apps/api/app/core/rate_limit.py) checks if the peer connection is trusted via `settings.trusted_proxies` or `settings.proxy_headers_enabled`.
-   - If the request arrives directly from an untrusted peer, forwarded headers are completely ignored, and the immediate connection IP (`request.client.host`) is used.
-   - When behind a trusted proxy, candidate IPs in `X-Forwarded-For` are traversed from right to left to locate the trusted proxy-appended client IP.
-   - Every candidate is validated using Python's standard `ipaddress.ip_address` module. Injection payloads (e.g. `<script>`, SQL syntax, path traversal) and malformed IP strings are rejected, falling back safely to the peer IP.
+   - When `PROXY_HEADERS_ENABLED=true`, `get_client_ip()` prioritizes `CF-Connecting-IP` and `X-Vercel-Forwarded-For`, then traverses `X-Forwarded-For` from right to left and falls back to `X-Real-IP`.
+   - Every candidate is validated using Python's standard `ipaddress.ip_address` module, rejecting injection strings and falling back safely to the peer IP.
 
-### 3.2 Multi-Replica Rate Limiting Behavior
+### 3.2 Serverless / Multi-Instance Rate Limiting Behavior
 TraceHarbor's rate limiter uses an in-memory sliding-window counter backed by a bounded `OrderedDict` (LRU eviction with a maximum of 10,000 tracked keys, consuming less than 5 MB of memory).
 
-#### Behavior with Multiple Backend Replicas:
-- **Independent In-Memory State**: Each container replica maintains its own isolated in-memory sliding window. Counters are not synchronized across replicas without an external shared cache.
-- **Effective Rate Limit with $N$ Replicas**: If requests are distributed evenly (round-robin) across $N$ replicas, a client could theoretically issue up to $N \times \text{limit}$ requests within the 60-second window before all replicas block them.
-- **Portfolio Demonstration Assessment**: For the initial release candidate and portfolio demonstration, **a single backend replica on Render (Starter or Free tier) is the recommended deployment configuration**:
-  - Strictly bounds RAM consumption (< 5 MB for rate limit storage).
-  - Guarantees 100% globally consistent rate limiting (all requests hit the single replica).
-  - Eliminates external dependencies, latency overhead, and costs associated with Redis.
-  - Health checks (`/health`, `/healthz`, `/readyz`) and OpenAPI docs remain exempt.
-
-#### Production Scaling Path (When Scaling Beyond 1 Replica):
-When horizontal scaling beyond 1 replica is required in commercial multi-tenant SaaS:
-1. **Redis Sliding-Window Token Bucket**: Replace `BoundedSlidingWindowLimiter` with an atomic Redis Lua script using Redis Sorted Sets (`ZADD`, `ZREMRANGEBYSCORE`, `ZCARD`, `EXPIRE`) or Redis Cell.
-2. **Edge Rate Limiting**: Offload public demo rate limiting to Cloudflare WAF Rate Limiting or Vercel Edge Middleware, terminating abusive traffic before it reaches backend instances.
+#### Behavior Across Ephemeral Vercel Serverless Functions:
+- **Per-Instance In-Memory State**: Each Vercel serverless Python container maintains its own isolated sliding-window counter. Without an external shared Redis store, counters are **not globally synchronized** across concurrent serverless containers or cold starts.
+- **Zero-Cost Decision**: Because adding managed Redis would violate the `$0.00/mo` budget constraint, per-instance bounded rate limiting + strict read-only `DEMO_MODE=true` + bounded query pagination provide practical protection for a portfolio demonstration.
+- **Production Scaling Path**: For high-traffic commercial multi-tenant SaaS, swap `BoundedSlidingWindowLimiter` for an atomic Redis Sorted Set / Lua rate limiter or Vercel Edge / Cloudflare WAF rate rules.
 
 ---
 
@@ -100,19 +93,16 @@ Checking only the HTTP `Content-Length` header is insufficient for production se
 - A client can send a misleadingly small `Content-Length` header while streaming a much larger body.
 - Streaming uploads can exhaust container RAM before route handlers execute.
 
-### 4.2 Implemented Pure ASGI Middleware (`ContentLengthLimitMiddleware`)
+### 4.2 Implemented Pure ASGI Middleware (`ContentLengthLimitMiddleware`) & Vercel Envelope
 TraceHarbor implements a pure ASGI middleware in [middleware.py](file:///d:/TraceHarbor/apps/api/app/core/middleware.py):
 1. **Fast-Path Header Validation**:
    - Inspects `scope["headers"]` for `b"content-length"`.
-   - If declared `Content-Length > max_request_body_bytes` (10 MB), immediately returns `HTTP 413 Payload Too Large` with JSON detail without reading any body bytes.
+   - If declared `Content-Length > max_request_body_bytes` (configured to `4,194,304` bytes / 4 MB), immediately returns `HTTP 413 Payload Too Large` with JSON detail without reading any body bytes.
    - If `Content-Length` is negative or non-integer, immediately returns `HTTP 400 Bad Request`.
 2. **Streaming Chunk Monitoring**:
-   - Intercepts the ASGI `receive` callable.
-   - For every `http.request` message, accumulates `bytes_received += len(chunk)`.
-   - If `bytes_received > max_request_body_bytes`, immediately raises `PayloadTooLargeError` and terminates ingestion.
-3. **Python 3.11+ ExceptionGroup Unwrapping**:
-   - In Python 3.11+, ASGI task groups wrap streaming exceptions in `ExceptionGroup`.
-   - The registered `http_exception_handler` in [main.py](file:///d:/TraceHarbor/apps/api/app/main.py) unwraps `ExceptionGroup` causes, ensuring that streaming aborts consistently produce clean `HTTP 413` responses rather than being masked as generic `HTTP 400` body parsing errors.
+   - Intercepts the ASGI `receive` callable and tracks accumulated bytes, raising `PayloadTooLargeError` (unwrapped from `ExceptionGroup` cleanly to HTTP 413) if limits are exceeded.
+3. **Vercel Serverless Platform Boundary (Observed Live)**:
+   - Vercel wraps incoming Serverless Function requests inside an AWS Lambda invocation event (~4.5 MB ceiling including base64 encoding overhead). In live testing against `https://traceharbor-api.vercel.app`, a `4.25 MB` payload failed at Vercel's platform edge with `500 FUNCTION_INVOCATION_FAILED` before reaching FastAPI. Keep production payloads comfortably below ~3 MB.
 
 ---
 
@@ -160,19 +150,20 @@ The database schema is defined across 5 sequential, reversible Alembic migration
 |:---|:---|:---|:---|:---|
 | `DATABASE_URL` | Backend | **Secret** (Vault Only) | **Yes** | Connection string to Neon PostgreSQL (`postgresql+asyncpg://...`) |
 | `JWT_SECRET` | Backend | **Secret** (Vault Only) | **Yes** | Cryptographic 32-byte secret for JWT tokens |
-| `CORS_ORIGINS` | Backend | Public / Config | **Yes** | Comma-separated frontend domains (e.g. `https://traceharbor.vercel.app`) |
+| `CORS_ORIGINS` | Backend | Public / Config | **Yes** | JSON array of allowed frontend domains (`["https://traceharbor-web.vercel.app"]`) |
 | `DEBUG` | Backend | Public / Config | **Yes** | Set to `false` in production to enforce strict security |
 | `DEMO_MODE` | Backend | Public / Config | **Yes** (for demo) | Set to `true` to enable safe public read-only portfolio access |
 | `DEMO_PROJECT_ID` | Backend | Public / Config | **Yes** (for demo) | Set to `00000000-0000-4000-a000-000000000001` |
-| `RATE_LIMIT_ENABLED` | Backend | Public / Config | No | Default `true`. Bounded sliding window limiter |
-| `RATE_LIMIT_DEMO_PER_MINUTE` | Backend | Public / Config | No | Default `60` requests per minute for public visitors |
-| `RATE_LIMIT_AUTH_PER_MINUTE` | Backend | Public / Config | No | Default `300` requests per minute for authenticated keys |
-| `MAX_REQUEST_BODY_BYTES` | Backend | Public / Config | No | Default `10485760` (10 MB) |
-| `PROXY_HEADERS_ENABLED` | Backend | Public / Config | **Yes** (on Render) | Set to `true` to enable trusted proxy IP resolution behind Render |
-| `TRUSTED_PROXIES` | Backend | Public / Config | No | Comma-separated trusted proxy IPs (default: `127.0.0.1,::1,testclient`) |
+| `RATE_LIMIT_ENABLED` | Backend | Public / Config | No | Default `true`. Bounded per-instance sliding window limiter |
+| `RATE_LIMIT_DEMO_PER_MINUTE` | Backend | Public / Config | No | Default `60` requests per minute per instance for public visitors |
+| `RATE_LIMIT_AUTH_PER_MINUTE` | Backend | Public / Config | No | Default `300` requests per minute per instance for authenticated keys |
+| `MAX_REQUEST_BODY_BYTES` | Backend | Public / Config | No | Default `4194304` (4 MB, below Vercel's ~4.5 MB invocation ceiling) |
+| `PROXY_HEADERS_ENABLED` | Backend | Public / Config | **Yes** (on Vercel) | Set to `true` to trust `X-Vercel-Forwarded-For` and Vercel `X-Forwarded-For` |
+| `TRUSTED_PROXIES` | Backend | Public / Config | No | JSON array of trusted proxy IPs (`["127.0.0.1","::1","testclient"]`) |
 | `LOG_LEVEL` | Backend | Public / Config | No | Set to `INFO` or `WARNING` |
-| `NEXT_PUBLIC_API_BASE_URL` | Frontend | Public (Browser) | **Yes** | Remote backend URL (e.g. `https://traceharbor-api.onrender.com`) |
-| `NEXT_PUBLIC_DEMO_KEY` | Frontend | Public (Browser) | Optional | Synthetic demo key (`th_demo_*`). Leave blank for unauthenticated demo mode |
+| `NEXT_PUBLIC_API_BASE_URL` | Frontend | Public (Browser) | **Yes** | Live backend URL (`https://traceharbor-api.vercel.app`) |
+| `NEXT_PUBLIC_API_URL` | Frontend | Public (Browser) | Optional | Alias fallback (`https://traceharbor-api.vercel.app`) |
+| `NEXT_PUBLIC_DEMO_KEY` | Frontend | Public (Browser) | Optional | Leave blank for unauthenticated read-only demo mode |
 
 ---
 
@@ -222,10 +213,10 @@ DATABASE_URL="postgresql+asyncpg://<USER>:<PASS>@<NEON_HOST>/<DB>?sslmode=requir
    - `DEMO_MODE`: `true`
    - `DEMO_PROJECT_ID`: `00000000-0000-4000-a000-000000000001`
    - `PROXY_HEADERS_ENABLED`: `true`
-   - `CORS_ORIGINS`: `https://<your-vercel-domain>.vercel.app`
+   - `CORS_ORIGINS`: `["https://traceharbor-web.vercel.app"]`
    - `MAX_REQUEST_BODY_BYTES`: `4194304`
 3. Verify Vercel Health Check:
-   - Access: `/healthz` and `/readyz`
+   - Access: `https://traceharbor-api.vercel.app/healthz` and `https://traceharbor-api.vercel.app/readyz`
 
 ### Step 4: Deploy Next.js Frontend on Vercel (Project 1 — $0.00/mo)
 1. Import repository in [Vercel Dashboard](https://vercel.com).
@@ -236,64 +227,28 @@ DATABASE_URL="postgresql+asyncpg://<USER>:<PASS>@<NEON_HOST>/<DB>?sslmode=requir
    - **Output Directory**: `.next`
    - **Plan**: Hobby ($0.00)
 3. Configure Environment Variables in Vercel:
-   - `NEXT_PUBLIC_API_BASE_URL`: `https://<your-backend-service>.vercel.app`
-   - `NEXT_PUBLIC_API_URL`: `https://<your-backend-service>.vercel.app`
-4. Deploy and record the assigned Vercel URL (e.g. `https://traceharbor-web.vercel.app`).
-5. Update `CORS_ORIGINS` in the backend project if the initial Vercel domain differed.
+   - `NEXT_PUBLIC_API_BASE_URL`: `https://traceharbor-api.vercel.app`
+   - `NEXT_PUBLIC_API_URL`: `https://traceharbor-api.vercel.app`
+4. Deployed Frontend URL: **`https://traceharbor-web.vercel.app`**.
 
 ### Step 5: Post-Deployment Verification Walkthrough
 Run the non-mutating demo walkthrough against the hosted API:
 ```bash
-python scripts/demo_walkthrough.py --base-url https://<your-backend-service>.vercel.app --verify-demo
+python scripts/demo_walkthrough.py --base-url https://traceharbor-api.vercel.app --verify-demo
 ```
-Expected output:
+Verified output:
 - Probes `/healthz` and `/readyz`: `200 OK`.
 - Synthetic runs, golden datasets, safety campaign scores, and clusters: `200 OK`.
-- Mutation attempts (`POST /v1/datasets`, `POST /v1/experiments`, `POST /v1/ingest/spans`): blocked with `HTTP 403 Forbidden`.
+- Mutation attempts (`POST /v1/datasets`, `POST /v1/experiments`, `POST /v1/safety/campaigns`, `POST /v1/alerts/rules`): blocked with `HTTP 403 Forbidden`; `/v1/ingest/spans` blocked with `HTTP 401`.
+- Cross-tenant access (`?project_id=99999999-...`): rejected with `HTTP 403 Forbidden`.
 
 ---
 
 ## 9. Automated Test Evidence Summary
 
-### 9.1 Backend Pytest (150 Passed, 11 Skipped)
-```text
-============================= test session starts =============================
-platform win32 -- Python 3.14.4, pytest-9.1.1, pluggy-1.6.0
-rootdir: D:\TraceHarbor\apps\api
-configfile: pyproject.toml
-plugins: anyio-4.15.1, platformdirs-4.12.1, asyncio-1.4.0, cov-7.1.0
-collected 161 items
-
-apps\api\app\tests\integration\test_migrations.py .s                     [  1%]
-apps\api\app\tests\integration\test_pg_models_crud.py ssssss             [  4%]
-apps\api\app\tests\integration\test_pg_tenant_isolation.py s             [  5%]
-apps\api\app\tests\integration\test_pg_vector.py sss                     [  7%]
-apps\api\app\tests\test_abuse_protection.py ..................           [ 18%]
-apps\api\app\tests\test_alerts.py .....                                  [ 21%]
-apps\api\app\tests\test_analytics.py .....                               [ 24%]
-apps\api\app\tests\test_comparison.py ..                                 [ 26%]
-apps\api\app\tests\test_cors.py ......                                   [ 29%]
-apps\api\app\tests\test_datasets.py ......                               [ 33%]
-apps\api\app\tests\test_demo_access.py ........                          [ 38%]
-apps\api\app\tests\test_e2e_workflow.py .                                [ 39%]
-apps\api\app\tests\test_eval_isolation.py ...                            [ 40%]
-apps\api\app\tests\test_evaluators.py ............                       [ 48%]
-apps\api\app\tests\test_experiments.py ....                              [ 50%]
-apps\api\app\tests\test_failures.py ............                         [ 58%]
-apps\api\app\tests\test_health.py ...                                    [ 60%]
-apps\api\app\tests\test_ingest.py ..........                             [ 66%]
-apps\api\app\tests\test_llm_judge.py ....                                [ 68%]
-apps\api\app\tests\test_models.py ...                                    [ 70%]
-apps\api\app\tests\test_reliability_security.py ........                 [ 75%]
-apps\api\app\tests\test_runs.py .......                                  [ 80%]
-apps\api\app\tests\test_safety_api.py ....                               [ 82%]
-apps\api\app\tests\test_safety_boundary_and_alerts.py ....               [ 85%]
-apps\api\app\tests\test_safety_evaluators.py .............               [ 93%]
-apps\api\app\tests\test_seeder_safety.py .....                           [ 96%]
-apps\api\app\tests\test_tasks.py ......                                  [100%]
-
-================= 150 passed, 11 skipped, 1 warning in 22.93s =================
-```
+### 9.1 Backend Pytest (153 Unit Passed Locally, 11 PostgreSQL Integration Passed in CI)
+- Local non-integration suite (`cd apps/api; python -m pytest -q -m "not integration"`): **153 passed, 11 deselected**, Ruff `check app api`: **0 errors**.
+- GitHub Actions CI (`pgvector/pgvector:pg16` service in Run `50243600165`, commit `4e74079`): **11 / 11 PostgreSQL + pgvector integration tests passed**.
 
 ### 9.2 Python SDK Tests (10 Passed)
 ```text
@@ -329,6 +284,6 @@ Route (app)                              Size     First Load JS
 
 ---
 
-## 10. Conclusion & Deployment Readiness Sign-Off
+## 10. Conclusion & Live Deployment Verification
 
-TraceHarbor has met all pre-deployment operational and security criteria. The codebase is fully prepared for a controlled, zero-risk deployment to Vercel, Render, and Neon upon explicit user authorization.
+TraceHarbor is deployed live on strictly **$0.00/month** free-tier cloud infrastructure (`https://traceharbor-web.vercel.app` -> `https://traceharbor-api.vercel.app` -> Neon Free PostgreSQL 16 + `pgvector`), with synthetic demo data, read-only public access enforcement, tenant isolation, and live browser UI routes verified end-to-end.

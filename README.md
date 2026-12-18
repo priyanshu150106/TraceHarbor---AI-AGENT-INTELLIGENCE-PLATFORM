@@ -1,6 +1,5 @@
-# TraceHarbor
+# TraceHarbor — Observe. Evaluate. Secure.
 
-> **Observe. Evaluate. Secure.**<br/>
 > *A full-lifecycle AI agent observability, regression evaluation, safety red-teaming, and failure-intelligence platform.*
 
 [![TraceHarbor CI](https://github.com/priyanshu150106/TraceHarbor---AI-AGENT-INTELLIGENCE-PLATFORM/actions/workflows/ci.yml/badge.svg)](https://github.com/priyanshu150106/TraceHarbor---AI-AGENT-INTELLIGENCE-PLATFORM/actions/workflows/ci.yml)
@@ -9,7 +8,18 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg)](https://fastapi.tiangolo.com)
 [![Next.js 14](https://img.shields.io/badge/Next.js-14.2-black.svg)](https://nextjs.org/)
 [![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-336791.svg)](https://github.com/pgvector/pgvector)
-[![Tests Passing](https://img.shields.io/badge/tests-161%20passed-emerald.svg)](https://github.com/priyanshu150106/TraceHarbor---AI-AGENT-INTELLIGENCE-PLATFORM/actions)
+[![Tests Passing](https://img.shields.io/badge/tests-174%20total-emerald.svg)](https://github.com/priyanshu150106/TraceHarbor---AI-AGENT-INTELLIGENCE-PLATFORM/actions)
+
+### Live Public Portfolio Deployment ($0.00 / mo Free Stack)
+
+| Service | Endpoint | Plan & Notes |
+|:---|:---|:---|
+| **Web Dashboard (Frontend)** | **https://traceharbor-web.vercel.app** | Next.js 14 on Vercel Hobby; displays read-only synthetic demo telemetry |
+| **Backend Liveness** | **https://traceharbor-api.vercel.app/healthz** | FastAPI Serverless (Python 3.12) on Vercel Hobby |
+| **Backend Readiness** | **https://traceharbor-api.vercel.app/readyz** | Verifies live Neon Free PostgreSQL 16 + `pgvector` connectivity |
+
+> [!NOTE]
+> **Synthetic Portfolio Demo Only**: The live dashboard is pre-populated with deterministic, non-customer synthetic demonstration data scoped strictly to `DEMO_PROJECT_ID` (`00000000-0000-4000-a000-000000000001`). First requests after idle periods may take ~3–6 seconds due to Neon Free auto-suspend and Vercel serverless cold starts.
 
 ---
 
@@ -37,7 +47,7 @@ TraceHarbor provides an integrated, end-to-end platform engineered specifically 
 | **Failure Intelligence** | Automated error synchronization, regex PII/secret scrubbing, pgvector semantic clustering, and triage status audit trails. | `apps/api/app/services/failure.py`<br/>`apps/api/app/models/failure.py` |
 | **Alerting & Webhooks** | Metric threshold triggers (error rate, P95 latency) with cooldown suppression and SSRF-safe outbound webhook delivery. | `apps/api/app/services/alert.py`<br/>`apps/api/app/api/v1/alerts.py` |
 | **Tenant Isolation** | SHA-256 hashed API key authentication with strict database-level project boundary filtering. | `apps/api/app/core/auth.py`<br/>`apps/api/app/models/project.py` |
-| **Abuse & Rate Limiting** | Reverse proxy IP anti-spoofing (`CF-Connecting-IP`, rightmost `X-Forwarded-For`), pure ASGI streaming body guard (10 MB), and bounded LRU rate limiter. | `apps/api/app/core/rate_limit.py`<br/>`apps/api/app/core/middleware.py` |
+| **Abuse & Rate Limiting** | Reverse proxy IP anti-spoofing (`X-Vercel-Forwarded-For`, `CF-Connecting-IP`, rightmost `X-Forwarded-For`), pure ASGI body size guard (`4 MB`), and bounded LRU rate limiter. | `apps/api/app/core/rate_limit.py`<br/>`apps/api/app/core/middleware.py` |
 | **Operator Dashboard** | Responsive web console with trace waterfalls, regression scorecards, cluster triage kanbans, and latency charts. | `apps/web/src/app/` (18 routes) |
 
 ---
@@ -79,6 +89,15 @@ flowchart LR
 </p>
 
 > **Architecture Diagram Source**: The complete, editable Mermaid architecture specification is maintained in [`docs/assets/traceharbor-architecture.mmd`](docs/assets/traceharbor-architecture.mmd).
+
+### Deployed Zero-Cost Cloud Topology ($0.00 / mo)
+
+| Component | Hosting Provider & Plan | Configuration |
+|:---|:---|:---|
+| **Frontend (`apps/web`)** | **Vercel Hobby** (`$0/mo`) | Next.js 14 on Node 22 (`https://traceharbor-web.vercel.app`), zero browser-side secrets |
+| **Backend (`apps/api`)** | **Vercel Hobby** (`$0/mo`) | FastAPI ASGI via [`apps/api/api/index.py`](apps/api/api/index.py) on Python 3.12 (`https://traceharbor-api.vercel.app`), `DEMO_MODE=true` |
+| **Database & Vectors** | **Neon Free** (`$0/mo`) | Project `traceharbor-prod` (`aws-ap-southeast-1`), PostgreSQL 16 + `pgvector 0.8.7`, pooled endpoint (`-pooler`) for serverless traffic & direct URL for Alembic migrations (`005_failure_intelligence`) |
+| **CI / Source** | **GitHub Free** (`$0/mo`) | Automated Ruff, Pytest, PostgreSQL 16 + pgvector integration, SDK, and Next.js builds |
 
 ---
 
@@ -127,77 +146,86 @@ docker compose ps
 
 ---
 
-## Demonstration Workflow
+## Public Demo Access
 
-A reviewer or interviewer can validate the full feature surface in under 5 minutes:
+Visitors can explore the full observability, regression, safety, and failure-intelligence console at **https://traceharbor-web.vercel.app** with zero login or credentials required:
 
-1. **Instrument an Agent**: Decorate any agent function with `@traceable` using `packages/sdk-python`.
-2. **Inspect Telemetry**: Review parent-child span execution trees, latency breakdowns, and payload inputs on `/runs`.
-3. **Run Regression Benchmarks**: Upload a golden dataset and execute candidate vs. baseline experiments on `/experiments/compare`.
-4. **Execute Safety Campaigns**: Audit against prompt injection and jailbreak threats on `/safety/campaigns`.
-5. **Triage Failure Clusters**: Investigate PII-sanitized error groups clustered by vector similarity on `/failures/clusters`.
-6. **Trigger Alert Rules**: Configure error-rate rules and verify cooldown suppression and SSRF protection on `/alerts`.
-
-*Review the complete verbal walkthrough and presentation script in [`docs/PORTFOLIO_DEMO_SCRIPT.md`](docs/PORTFOLIO_DEMO_SCRIPT.md).*
+1. **Read-Only Access**: Unauthenticated requests resolve safely to the pre-seeded synthetic demo project (`00000000-0000-4000-a000-000000000001`).
+2. **Write & Ingestion Protection**: Mutating endpoints (`POST /v1/datasets`, `POST /v1/experiments`, `POST /v1/safety/campaigns`, `POST /v1/alerts/rules`, task cancellation) reject unauthenticated demo visitors with `HTTP 403 Forbidden`; telemetry ingestion requires a valid live API key (`HTTP 401`).
+3. **Verify Live Demo Security Locally**:
+   ```bash
+   python scripts/demo_walkthrough.py --verify-demo --base-url https://traceharbor-api.vercel.app
+   ```
 
 ---
 
-## Dashboard & Visual Assets
+## Dashboard & Visual Assets (Live Synthetic Demo)
 
-| Dashboard Subsystem | Visual Documentation | Route |
-|:---|:---|:---|
-| **System Overview** | [`01-dashboard-overview.png`](docs/assets/screenshots/01-dashboard-overview.png) (KPI cards, error rates, latency percentiles) | `/` |
-| **Runs & Waterfall** | [`02-runs-waterfall.png`](docs/assets/screenshots/02-runs-waterfall.png) & [`02-trace-detail.png`](docs/assets/screenshots/02-trace-detail.png) (Span hierarchy tree & payload inspector) | `/runs`, `/runs/[id]` |
-| **Regression Diff** | [`03-experiment-regression.png`](docs/assets/screenshots/03-experiment-regression.png) & [`03-experiment-compare.png`](docs/assets/screenshots/03-experiment-compare.png) (Baseline vs. candidate comparison) | `/experiments`, `/experiments/compare` |
-| **Safety Scorecard** | [`04-safety-campaign.png`](docs/assets/screenshots/04-safety-campaign.png) (Adversarial red-team suites & breach audit) | `/safety/campaigns` |
-| **Failure Intelligence** | [`05-failure-clusters.png`](docs/assets/screenshots/05-failure-clusters.png) (Normalized failure event feed & sanitized summaries) | `/failures` |
-| **Alert Rules** | [`06-alert-rules.png`](docs/assets/screenshots/06-alert-rules.png) (Metric threshold monitors & SSRF-safe webhook logs) | `/alerts` |
+*All metrics and records displayed below are synthetic demonstration data seeded privately into `DEMO_PROJECT_ID` (`00000000-0000-4000-a000-000000000001`).*
 
-> All dashboard screenshots are captured directly from the live running application using synthetic benchmark telemetry. See [`docs/assets/screenshots/README.md`](docs/assets/screenshots/README.md) for capture specifications and environment details.
+<p align="center">
+  <img src="docs/assets/screenshots/live/01-live-dashboard.png" alt="TraceHarbor Live Overview Dashboard" width="760" />
+</p>
+
+| Dashboard Subsystem | Live Deployment Screenshot | Local Baseline Reference | Route |
+|:---|:---|:---|:---|
+| **System Overview** | [`01-live-dashboard.png`](docs/assets/screenshots/live/01-live-dashboard.png) (Total Runs: 2, Error Rate: 50%, 2710ms avg) | [`01-dashboard-overview.png`](docs/assets/screenshots/01-dashboard-overview.png) | `/` |
+| **Projects Directory** | [`02-live-projects.png`](docs/assets/screenshots/live/02-live-projects.png) (`TraceHarbor Public Portfolio Demo`) | — | `/projects` |
+| **Runs & Trace Waterfall** | [`03-live-runs.png`](docs/assets/screenshots/live/03-live-runs.png) & [`04-live-trace-waterfall.png`](docs/assets/screenshots/live/04-live-trace-waterfall.png) | [`02-runs-waterfall.png`](docs/assets/screenshots/02-runs-waterfall.png) & [`02-trace-detail.png`](docs/assets/screenshots/02-trace-detail.png) | `/runs`, `/runs/[id]` |
+| **Advanced Analytics** | [`05-live-analytics.png`](docs/assets/screenshots/live/05-live-analytics.png) (`1 ok • 1 err`, p95 latency, trend charts) | — | `/analytics` |
+| **Datasets & Experiments** | [`06-live-datasets.png`](docs/assets/screenshots/live/06-live-datasets.png) & [`07-live-experiments.png`](docs/assets/screenshots/live/07-live-experiments.png) | [`03-experiment-regression.png`](docs/assets/screenshots/03-experiment-regression.png) | `/datasets`, `/experiments` |
+| **Safety Scorecard** | [`08-live-safety.png`](docs/assets/screenshots/live/08-live-safety.png) (`50.0%` Safety Pass Rate, 7 threat categories) | [`04-safety-campaign.png`](docs/assets/screenshots/04-safety-campaign.png) | `/safety` |
+| **Failure Intelligence** | [`09-live-failures.png`](docs/assets/screenshots/live/09-live-failures.png), [`10-live-failure-clusters.png`](docs/assets/screenshots/live/10-live-failure-clusters.png), [`11-live-failure-search.png`](docs/assets/screenshots/live/11-live-failure-search.png) | [`05-failure-clusters.png`](docs/assets/screenshots/05-failure-clusters.png) | `/failures`, `/failures/clusters`, `/failures/search` |
+| **Alert Rules & History** | [`12-live-alerts.png`](docs/assets/screenshots/live/12-live-alerts.png) (`High Agent Error Rate Alert`, `delivered`) | [`06-alert-rules.png`](docs/assets/screenshots/06-alert-rules.png) | `/alerts` |
+
+> Review the full screenshot catalog and capture specifications in [`docs/assets/screenshots/README.md`](docs/assets/screenshots/README.md).
 
 ---
 
 ## Test Coverage & Quality Assurance
 
-| Test Category | Scope | Count | Status |
+| Test Category | Scope | Execution Context | Count & Result |
 |:---|:---|:---|:---|
-| **Backend Unit & Security** | FastAPI routes, evaluation algorithms, safety red-teaming, rate limits, anti-spoofing, payload guards | 151 tests | ✅ 151 passed |
-| **Python SDK** | Decorators, span timing, payload truncation, batch flush logic | 10 tests | ✅ 10 passed |
-| **Integration (PostgreSQL)** | Alembic migration chains (001–005), pgvector similarity queries, database constraints | 11 tests | ✅ Verified in CI |
-| **Frontend Production Build** | Next.js 14 TypeScript typechecking, ESLint rules, static/dynamic route compilation | 18 routes | ✅ Compiled clean |
-| **Automated Walkthrough** | Complete 9-subsystem end-to-end integration verification | 9 checks | ✅ 9/9 passed |
+| **Backend Unit & Security** | FastAPI routes, evaluation algorithms, safety red-teaming, rate limits, anti-spoofing, payload guards, Neon URL normalization | Local (SQLite in-memory) & CI | **153 passed** (`11` integration deselected locally) |
+| **Integration (PostgreSQL 16 + pgvector)** | Alembic migration chains (`001`–`005`), pgvector `<=>` distance queries, PostgreSQL tenant isolation | GitHub Actions CI (`pgvector/pgvector:pg16` container, Run `50243600165`) | **11 passed** |
+| **Python SDK** | Decorators, span timing, payload truncation, batch flush logic | Local & CI | **10 passed** |
+| **Frontend Production Build** | Next.js 14 TypeScript typechecking, ESLint rules, static/dynamic route compilation | Local & CI | **18 routes built**, 0 errors |
+| **Live Public Demo Verification** | Probes, synthetic reads, HTTP 403 mutation guards, cross-tenant block, CORS, 12 headless UI routes | Live Vercel + Neon deployment | **All live checks passed** |
 
-Run the test suite locally:
+Run tests locally:
 ```bash
-# Run 161 in-memory backend and SDK tests
-pytest apps/api/app/tests packages/sdk-python/tests -v -m "not integration"
+# Run 153 backend unit tests (excluding Postgres integration tests) and 10 SDK tests
+cd apps/api && python -m ruff check app api && python -m pytest -v -m "not integration"
+cd ../../packages/sdk-python && python -m pytest -v
 
-# Verify Next.js frontend compilation
-cd apps/web && npm run build
+# Verify Next.js frontend typecheck, lint, and production build
+cd ../../apps/web && npm run typecheck && npm run lint && npm run build
 ```
 
 ---
 
-## Security Architecture
+## Security & Privacy Considerations
 
-- **Zero-Knowledge API Keys**: API keys are hashed with SHA-256 before storage; raw tokens are never persisted.
-- **Tenant Boundary Isolation**: All database queries strictly enforce `project_id` scoping to prevent cross-tenant data leakage.
-- **Reverse Proxy Anti-Spoofing**: Inspects `CF-Connecting-IP` and traverses `X-Forwarded-For` right-to-left from trusted proxies; validates IPv4/IPv6 syntax to prevent rate-limit evasion.
-- **Pure ASGI Streaming Body Limiter**: Immediate HTTP 413 rejection for declared bodies > 10 MB and monitored chunk streaming abort for chunked/un-declared transfers.
-- **Safe Public Demo Mode**: Dedicated private seeding (`scripts/seed_demo_data.py`) with transaction rollback; unauthenticated visitors are strictly read-only with mutation attempts blocked with HTTP 403.
-- **PII & Credential Scrubbing**: Failure synchronization pipelines execute regex sanitization on stack traces and payloads to redact bearer tokens, API keys, and sensitive credentials.
-- **SSRF Webhook Guards**: Outbound webhook dispatches validate target hostnames against RFC 1918 private subnets, loopback addresses, and cloud metadata endpoints (`169.254.169.254`).
-- **Bounded Inputs**: Enforces strict size limits on dataset uploads (5 MB max, 500 cases max) and SDK payload truncation (64 KB).
+- **Zero-Knowledge API Keys**: API keys (`th_live_*`) are SHA-256 hashed before database storage; raw credentials are never persisted or included in browser bundles (`apps/web/next.config.js` blocks `th_live_`, `sk-`, and `ghp_` prefixes in `NEXT_PUBLIC_*` at build time).
+- **Database Credential Isolation**: `DATABASE_URL` and `JWT_SECRET` exist strictly as server-side secrets in Vercel's encrypted environment store. Unhandled production exceptions (`DEBUG=false`) return sanitized JSON responses without leaking database URLs or stack traces.
+- **Tenant Boundary Isolation**: Every query filters explicitly by `project_id`. Cross-tenant access attempts under public demo mode are rejected with `HTTP 403 Forbidden`.
+- **Reverse Proxy Anti-Spoofing**: [`get_client_ip()`](apps/api/app/core/rate_limit.py) resolves `X-Vercel-Forwarded-For`, `CF-Connecting-IP`, and rightmost `X-Forwarded-For` from trusted proxies with strict IPv4/IPv6 validation, ignoring spoofed forwarding headers from untrusted direct peers.
+- **Explicit CORS Allowlist**: Production startup validates `CORS_ORIGINS` (`https://traceharbor-web.vercel.app`) and rejects wildcards (`*`).
+- **Pure ASGI Body Size Guard**: [`ContentLengthLimitMiddleware`](apps/api/app/core/middleware.py) enforces a `4 MB` (`4,194,304 bytes`) limit locally and within Vercel's invocation envelope. *(Note: payloads above Vercel's ~4.5 MB base64 invocation boundary fail at Vercel's platform edge with `500 FUNCTION_INVOCATION_FAILED` before reaching FastAPI; keep client payloads under ~3 MB).*
+- **Safe Public Demo Mode**: Seeded privately via [`scripts/seed_demo_data.py`](scripts/seed_demo_data.py) using synthetic data only; anonymous visitors are strictly read-only.
+- **PII & Credential Scrubbing + SSRF Guards**: Failure synchronization redacts tokens/credentials via regex; outbound webhooks validate destinations against RFC 1918 private networks, loopback hosts, and cloud metadata IPs (`169.254.169.254`).
 
-*Transparent notice: TraceHarbor is currently a release candidate (`v0.1.0-rc2`) and has not yet undergone third-party commercial security audits.*
+*Transparent notice: TraceHarbor is currently pre-v1.0 (`v0.1.0-rc2` plus post-deployment fixes) and has not undergone a third-party penetration test.*
 
 ---
 
 ## Known Limitations
 
-- **In-Process Task State**: Background evaluation tasks currently run in-process using Python `asyncio`. Tasks in flight are interrupted if the API server process restarts (Redis task queue integration planned for production).
-- **Embedding Provider Dependency**: Dense vector clustering requires an active embedding provider (OpenAI or local). When unconfigured, the system automatically falls back to deterministic lexical clustering.
-- **Local Infrastructure Prerequisites**: Full multi-service PostgreSQL and pgvector deployment requires Docker Desktop. For environments without Docker, the standalone `--in-memory` suite is provided.
+- **Serverless Cold Starts & Neon Auto-Suspend**: Neon Free suspends compute after ~5 minutes of inactivity, and Vercel Hobby serverless Python functions cold-start when idle, adding ~3–6 seconds latency to the first request after inactivity.
+- **Vercel Platform Payload Envelope**: Because Vercel wraps serverless function requests in a ~4.5 MB invocation envelope (including base64 encoding overhead), raw request bodies exceeding ~3.3–4.25 MB can trigger Vercel's platform-level `FUNCTION_INVOCATION_FAILED` before reaching FastAPI's `413` middleware. Clients should keep single ingestion/dataset payloads well below 3 MB.
+- **Per-Instance In-Memory Rate Limiting**: Without an external paid Redis service, the bounded LRU sliding-window rate limiter (`MAX_KEYS = 10,000`) runs independently per serverless function instance rather than sharing global counters across concurrent Vercel containers.
+- **Non-Durable In-Process Background Tasks**: Background tasks run via in-process `asyncio` and are non-durable if a serverless invocation completes or restarts (public demo mutation/background triggers are blocked with HTTP 403).
+- **Lexical Failure Similarity Fallback**: When no external embedding provider (`EMBEDDING_PROVIDER` unset) is configured, `/v1/failures/search` transparently falls back to deterministic Token Jaccard lexical similarity (`lexical_fallback`) at zero third-party API cost.
 
 ---
 
