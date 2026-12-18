@@ -40,15 +40,15 @@ TraceHarbor provides an integrated, end-to-end platform engineered specifically 
 
 | Subsystem | Implemented Capability | Implementation Path |
 |:---|:---|:---|
-| **Telemetry Ingestion** | Asynchronous span collection, parent-child execution hierarchies, automatic 64 KB payload truncation, and token usage metrics. | `packages/sdk-python`<br/>`apps/api/app/api/v1/ingest.py` |
-| **Agent Evaluation** | Golden dataset management, 10 deterministic evaluators (regex, JSON schema, BLEU/ROUGE, Levenshtein), and LLM-as-a-judge scorers. | `apps/api/app/services/evaluation.py`<br/>`apps/api/app/evaluators/` |
-| **Regression Analysis** | Direct baseline vs. candidate experiment comparisons with metric shift deltas and individual test regression flags. | `apps/api/app/api/v1/experiments.py`<br/>`apps/web/src/app/experiments/compare` |
-| **Safety Red-Teaming** | Adversarial benchmark campaigns testing 7 threat categories with 8 automated safety evaluators and risk scorecards. | `apps/api/app/services/safety.py`<br/>`apps/api/app/evaluators/safety/` |
-| **Failure Intelligence** | Automated error synchronization, regex PII/secret scrubbing, pgvector semantic clustering, and triage status audit trails. | `apps/api/app/services/failure.py`<br/>`apps/api/app/models/failure.py` |
-| **Alerting & Webhooks** | Metric threshold triggers (error rate, P95 latency) with cooldown suppression and SSRF-safe outbound webhook delivery. | `apps/api/app/services/alert.py`<br/>`apps/api/app/api/v1/alerts.py` |
-| **Tenant Isolation** | SHA-256 hashed API key authentication with strict database-level project boundary filtering. | `apps/api/app/core/auth.py`<br/>`apps/api/app/models/project.py` |
+| **Telemetry Ingestion** | Asynchronous span collection, parent-child execution hierarchies, client-side PII redaction + configurable `10,000`-char payload truncation (`truncate_limit`), and token usage metrics. | `packages/sdk-python/src/traceharbor/truncation.py`<br/>`apps/api/app/api/v1/ingest.py` |
+| **Agent Evaluation** | Golden dataset management, 10 deterministic evaluators (`exact_match`, regex, JSON schema, required tools, latency/cost limits), and optional `LLMJudgeEvaluator`. | `apps/api/app/evaluation/runner.py`<br/>`apps/api/app/evaluation/registry.py` |
+| **Regression Analysis** | Direct baseline vs. candidate experiment comparisons aligned on immutable `test_case_id`, separating regressions from execution errors. | `apps/api/app/evaluation/comparison.py`<br/>`apps/web/src/app/experiments/compare` |
+| **Safety Red-Teaming** | Adversarial benchmark campaigns testing threat categories with 7 deterministic safety evaluators + 1 optional LLM safety judge. | `apps/api/app/safety/runner.py`<br/>`apps/api/app/safety/evaluators.py` |
+| **Failure Intelligence** | Automated error synchronization, regex PII/secret scrubbing, `Vector(64)` cosine clustering (`threshold_v1`) + `lexical_fallback`, and triage audit trails. | `apps/api/app/failures/sync.py`<br/>`apps/api/app/failures/clustering.py` |
+| **Alerting & Webhooks** | Metric threshold triggers (`error_rate`, `p95_latency`) with cooldown suppression and SSRF-safe HMAC-signed outbound webhook delivery. | `apps/api/app/alerts/service.py`<br/>`apps/api/app/alerts/notifications.py` |
+| **Tenant Isolation** | API key authentication via SHA-256 `hash_api_key`, paired with `resolve_project_id` and strict database `project_id` query filtering. | `apps/api/app/core/auth.py`<br/>`apps/api/app/models/project.py` |
 | **Abuse & Rate Limiting** | Reverse proxy IP anti-spoofing (`X-Vercel-Forwarded-For`, `CF-Connecting-IP`, rightmost `X-Forwarded-For`), pure ASGI body size guard (`4 MB`), and bounded LRU rate limiter. | `apps/api/app/core/rate_limit.py`<br/>`apps/api/app/core/middleware.py` |
-| **Operator Dashboard** | Responsive web console with trace waterfalls, regression scorecards, cluster triage kanbans, and latency charts. | `apps/web/src/app/` (18 routes) |
+| **Operator Dashboard** | Responsive web console with trace waterfalls, regression scorecards, cluster triage kanbans, and latency charts. | `apps/web/src/app/` (19 application page routes; 20 compiled entries incl. `/_not-found`) |
 
 ---
 
@@ -90,7 +90,7 @@ flowchart LR
 
 > **Architecture Diagram Source**: The complete, editable Mermaid architecture specification is maintained in [`docs/assets/traceharbor-architecture.mmd`](docs/assets/traceharbor-architecture.mmd).
 
-### Deployed Zero-Cost Cloud Topology ($0.00 / mo)
+### Deployed Zero-Cost Cloud Topology (Currently $0.00 / mo Free Tiers — Subject to Provider Quotas & Terms)
 
 | Component | Hosting Provider & Plan | Configuration |
 |:---|:---|:---|
@@ -187,9 +187,9 @@ Visitors can explore the full observability, regression, safety, and failure-int
 | Test Category | Scope | Execution Context | Count & Result |
 |:---|:---|:---|:---|
 | **Backend Unit & Security** | FastAPI routes, evaluation algorithms, safety red-teaming, rate limits, anti-spoofing, payload guards, Neon URL normalization | Local (SQLite in-memory) & CI | **153 passed** (`11` integration deselected locally) |
-| **Integration (PostgreSQL 16 + pgvector)** | Alembic migration chains (`001`–`005`), pgvector `<=>` distance queries, PostgreSQL tenant isolation | GitHub Actions CI (`pgvector/pgvector:pg16` container, Run `50243600165`) | **11 passed** |
+| **Integration (PostgreSQL 16 + pgvector)** | Alembic migration chains (`001`–`005`), pgvector storage/extension checks, PostgreSQL tenant isolation | GitHub Actions CI (`pgvector/pgvector:pg16` container, Run `50264601549`) | **11 passed** |
 | **Python SDK** | Decorators, span timing, payload truncation, batch flush logic | Local & CI | **10 passed** |
-| **Frontend Production Build** | Next.js 14 TypeScript typechecking, ESLint rules, static/dynamic route compilation | Local & CI | **18 routes built**, 0 errors |
+| **Frontend Production Build** | Next.js 14 TypeScript typechecking, ESLint rules, static/dynamic route compilation | Local & CI | **19 app routes built** (`18/18` static pages + dynamic/404; `20` manifest entries), 0 errors |
 | **Live Public Demo Verification** | Probes, synthetic reads, HTTP 403 mutation guards, cross-tenant block, CORS, 12 headless UI routes | Live Vercel + Neon deployment | **All live checks passed** |
 
 Run tests locally:
@@ -231,13 +231,13 @@ cd ../../apps/web && npm run typecheck && npm run lint && npm run build
 
 ## Roadmap
 
-- [x] Python SDK with `@traceable` decorator and automatic payload truncation.
-- [x] Multi-tenant FastAPI backend with SHA-256 API key authentication.
+- [x] Python SDK with `@trace` decorator, `span()` context manager, and configurable `10,000`-character truncation (`truncate_limit`).
+- [x] Multi-tenant FastAPI backend with SHA-256 key authentication (`hash_api_key`) and `project_id` scoping (`resolve_project_id`).
 - [x] Evaluation engine with 10 deterministic evaluators and baseline comparisons.
 - [x] Adversarial safety red-teaming across 7 threat taxonomies.
 - [x] Failure synchronization, PII redaction, and pgvector semantic clustering.
 - [x] SSRF-safe alert webhook notifications with cooldown suppression.
-- [x] Next.js 14 operator dashboard with 18 responsive routes.
+- [x] Next.js 14 operator dashboard with 19 responsive application routes (20 compiled manifest entries including `/_not-found`).
 - [x] Production abuse protections: rate limiter, reverse proxy IP anti-spoofing, ASGI streaming body limiter.
 - [x] Private synthetic demo seeder with transaction rollback and non-demo isolation.
 - [ ] OpenTelemetry (OTel) span exporter compatibility in Python SDK.
@@ -250,9 +250,18 @@ cd ../../apps/web && npm run typecheck && npm run lint && npm run build
 ## License & Documentation
 
 - **License**: Released under the [MIT License](LICENSE).
-- **Contributing & Setup**: Review [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) for local setup, code standards, and testing procedures.
-- **Deployment Specifications**:
+- **Portfolio & Architecture Guides**:
+  - [`docs/PORTFOLIO_OVERVIEW.md`](docs/PORTFOLIO_OVERVIEW.md): Concise executive summary, live showcase links, and verified capabilities.
+  - [`docs/ARCHITECTURE_DEEP_DIVE.md`](docs/ARCHITECTURE_DEEP_DIVE.md): Code-grounded Mermaid data flows, database architecture, and API surface reference.
+  - [`docs/RECRUITER_PROJECT_PITCH.md`](docs/RECRUITER_PROJECT_PITCH.md) & [`docs/PUBLIC_LAUNCH_PACKAGE.md`](docs/PUBLIC_LAUNCH_PACKAGE.md): Technical pitches, launch kit, and career entry summaries.
+  - [`docs/VIDEO_DEMO_PACKAGE.md`](docs/VIDEO_DEMO_PACKAGE.md) & [`docs/DEMO_PRESENTATION_SCRIPT.md`](docs/DEMO_PRESENTATION_SCRIPT.md): Timed 5–7 minute walkthrough of the live synthetic deployment.
+  - [`docs/INTERVIEW_GUIDE.md`](docs/INTERVIEW_GUIDE.md) & [`docs/TECHNICAL_ROADMAP.md`](docs/TECHNICAL_ROADMAP.md): Structured Q&A, CS foundations, and post-v0.1 engineering roadmap.
+- **Setup & Operations**:
+  - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md): Local setup, code standards, and testing procedures.
   - [`docs/DEPLOYMENT_READINESS.md`](docs/DEPLOYMENT_READINESS.md): Preflight audit and security verification matrix.
   - [`docs/DEPLOYMENT_RUNBOOK.md`](docs/DEPLOYMENT_RUNBOOK.md): Step-by-step zero-cost cloud deployment runbook for Vercel and Neon ($0.00/mo).
-  - [`docs/API_ACCESS_AUDIT.md`](docs/API_ACCESS_AUDIT.md): Complete 24-operation API authorization matrix.
-- **Interview & Technical Guide**: For detailed architectural deep dives and hiring manager Q&A, refer to [`docs/INTERVIEW_GUIDE.md`](docs/INTERVIEW_GUIDE.md).
+  - [`docs/API_ACCESS_AUDIT.md`](docs/API_ACCESS_AUDIT.md): API authorization & tenant-isolation audit.
+- **Repository Social Preview Asset**:
+  - Upload Asset (PNG, `1280×640`): [`docs/assets/branding/traceharbor-social-preview.png`](docs/assets/branding/traceharbor-social-preview.png)
+  - Editable Source (SVG): [`docs/assets/branding/traceharbor-social-preview.svg`](docs/assets/branding/traceharbor-social-preview.svg)
+  - Setup Checklist: Follow [`docs/GITHUB_PRESENTATION_CHECKLIST.md`](docs/GITHUB_PRESENTATION_CHECKLIST.md) to configure the social preview, description, and topics under **Repository Settings → General**.

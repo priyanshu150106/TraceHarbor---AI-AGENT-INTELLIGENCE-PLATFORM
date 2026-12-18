@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="TraceHarbor Observe. Evaluate. Secure. Social Preview">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070B14" />
+      <stop offset="55%" stop-color="#0B1220" />
+      <stop offset="100%" stop-color="#0F172A" />
+    </linearGradient>
+    <linearGradient id="accentCyan" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#2DD4BF" />
+    </linearGradient>
+    <linearGradient id="nodeGlow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0EA5E9" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#14B8A6" stop-opacity="0.06" />
+    </linearGradient>
+    <pattern id="subtleGrid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1E293B" stroke-width="1" stroke-opacity="0.45" />
+    </pattern>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1280" height="640" fill="url(#bgGrad)" />
+  <rect width="1280" height="640" fill="url(#subtleGrid)" />
+
+  <!-- Subtle atmospheric glows -->
+  <circle cx="220" cy="140" r="240" fill="#0284C7" fill-opacity="0.09" />
+  <circle cx="1060" cy="500" r="260" fill="#14B8A6" fill-opacity="0.08" />
+
+  <!-- Outer subtle frame -->
+  <rect x="28" y="28" width="1224" height="584" rx="18" fill="none" stroke="#1E293B" stroke-width="1.5" />
+
+  <!-- Left Column: Brand & Narrative -->
+  <!-- Minimal Brand Mark (Node Graph / Harbor Beacon) -->
+  <g transform="translate(88, 128)">
+    <rect x="0" y="0" width="52" height="52" rx="12" fill="url(#nodeGlow)" stroke="#38BDF8" stroke-width="1.5" />
+    <circle cx="17" cy="17" r="4" fill="#38BDF8" />
+    <circle cx="35" cy="17" r="4" fill="#2DD4BF" />
+    <circle cx="26" cy="35" r="4.5" fill="#F8FAFC" />
+    <line x1="17" y1="17" x2="35" y2="17" stroke="#38BDF8" stroke-width="1.5" stroke-opacity="0.7" />
+    <line x1="17" y1="17" x2="26" y2="35" stroke="#38BDF8" stroke-width="1.5" />
+    <line x1="35" y1="17" x2="26" y2="35" stroke="#2DD4BF" stroke-width="1.5" />
+  </g>
+
+  <text x="158" y="162" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18" font-weight="600" letter-spacing="3" fill="#38BDF8">AI AGENT INTELLIGENCE PLATFORM</text>
+
+  <!-- Product Name -->
+  <text x="88" y="264" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="76" font-weight="800" letter-spacing="-1.5" fill="#F8FAFC">TRACEHARBOR</text>
+
+  <!-- Tagline -->
+  <rect x="88" y="288" width="96" height="4" rx="2" fill="url(#accentCyan)" />
+  <text x="88" y="336" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="24" font-weight="700" letter-spacing="4" fill="#94A3B8">OBSERVE. EVALUATE. SECURE.</text>
+
+  <!-- Crisp Subtitle -->
+  <text x="88" y="396" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="21" fill="#CBD5E1">Distributed span waterfalls, regression testing,</text>
+  <text x="88" y="428" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="21" fill="#CBD5E1">adversarial safety campaigns &amp; pgvector failure clustering.</text>
+
+  <!-- Stack Pills -->
+  <g transform="translate(88, 476)" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" font-weight="600">
+    <rect x="0" y="0" width="98" height="34" rx="8" fill="#0F172A" stroke="#334155" />
+    <text x="49" y="22" text-anchor="middle" fill="#E2E8F0">FastAPI</text>
+
+    <rect x="112" y="0" width="112" height="34" rx="8" fill="#0F172A" stroke="#334155" />
+    <text x="168" y="22" text-anchor="middle" fill="#E2E8F0">Next.js 14</text>
+
+    <rect x="238" y="0" width="136" height="34" rx="8" fill="#0F172A" stroke="#334155" />
+    <text x="306" y="22" text-anchor="middle" fill="#E2E8F0">PG16 + pgvector</text>
+
+    <rect x="388" y="0" width="116" height="34" rx="8" fill="#0F172A" stroke="#334155" />
+    <text x="446" y="22" text-anchor="middle" fill="#E2E8F0">Python SDK</text>
+  </g>
+
+  <!-- Right Column: Clean System Architecture Visual (Traces -> Eval -> Clusters) -->
+  <g transform="translate(720, 96)">
+    <rect x="0" y="0" width="472" height="448" rx="16" fill="#0F172A" fill-opacity="0.92" stroke="#1E293B" stroke-width="1.5" />
+
+    <!-- Header bar -->
+    <circle cx="24" cy="24" r="5" fill="#475569" />
+    <circle cx="42" cy="24" r="5" fill="#475569" />
+    <circle cx="60" cy="24" r="5" fill="#475569" />
+    <text x="448" y="28" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" fill="#64748B">TRACE WATERFALL &amp; SIGNALS</text>
+    <line x1="0" y1="48" x2="472" y2="48" stroke="#1E293B" />
+
+    <!-- Span 1: Root Chain -->
+    <g transform="translate(24, 70)">
+      <rect x="0" y="0" width="424" height="58" rx="10" fill="#111C33" stroke="#1E3A5F" />
+      <circle cx="18" cy="29" r="5" fill="#38BDF8" />
+      <text x="34" y="24" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="700" fill="#F8FAFC">CHAIN: support_agent</text>
+      <text x="34" y="43" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" fill="#94A3B8">DAG verified  |  tenant isolated</text>
+      <rect x="336" y="16" width="72" height="24" rx="6" fill="#0EA5E9" fill-opacity="0.16" />
+      <text x="372" y="32" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700" fill="#38BDF8">420 ms</text>
+    </g>
+
+    <!-- Connector line -->
+    <path d="M 42 128 L 42 178 L 62 178" fill="none" stroke="#334155" stroke-width="2" />
+    <path d="M 42 178 L 42 252 L 62 252" fill="none" stroke="#334155" stroke-width="2" />
+
+    <!-- Span 2: Tool Span -->
+    <g transform="translate(62, 148)">
+      <rect x="0" y="0" width="386" height="58" rx="10" fill="#111C33" stroke="#1E293B" />
+      <circle cx="18" cy="29" r="5" fill="#2DD4BF" />
+      <text x="34" y="24" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="700" fill="#E2E8F0">TOOL: retrieval_lookup</text>
+      <text x="34" y="43" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" fill="#94A3B8">SSRF &amp; PII redaction checks</text>
+      <rect x="308" y="16" width="62" height="24" rx="6" fill="#14B8A6" fill-opacity="0.16" />
+      <text x="339" y="32" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700" fill="#2DD4BF">130 ms</text>
+    </g>
+
+    <!-- Span 3: Anomaly / Failure Cluster Signal -->
+    <g transform="translate(62, 222)">
+      <rect x="0" y="0" width="386" height="58" rx="10" fill="#1F1219" stroke="#7F1D1D" />
+      <circle cx="18" cy="29" r="5" fill="#FB7185" />
+      <text x="34" y="24" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="700" fill="#FECDD3">EVENT: timeout_cluster</text>
+      <text x="34" y="43" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" fill="#FDA4AF">dedup hash + vector similarity</text>
+      <rect x="302" y="16" width="68" height="24" rx="6" fill="#F43F5E" fill-opacity="0.18" />
+      <text x="336" y="32" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700" fill="#FB7185">ALERT</text>
+    </g>
+
+    <!-- Bottom Signal Cards (Eval + Safety) -->
+    <g transform="translate(24, 304)">
+      <rect x="0" y="0" width="204" height="118" rx="12" fill="#0B1324" stroke="#1E293B" />
+      <text x="16" y="28" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.2" fill="#64748B">EVALUATION</text>
+      <text x="16" y="64" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="24" font-weight="800" fill="#34D399">19 Scorers</text>
+      <text x="16" y="92" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" fill="#94A3B8">ID-aligned regression diff</text>
+
+      <rect x="220" y="0" width="204" height="118" rx="12" fill="#0B1324" stroke="#1E293B" />
+      <text x="236" y="28" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.2" fill="#64748B">SECURITY GUARD</text>
+      <text x="236" y="64" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="24" font-weight="800" fill="#38BDF8">Red-Team</text>
+      <text x="236" y="92" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" fill="#94A3B8">SHA-256 + read-only demo</text>
+    </g>
+  </g>
+</svg>
