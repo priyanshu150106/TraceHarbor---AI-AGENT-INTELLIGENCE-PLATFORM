@@ -450,3 +450,30 @@ async def test_invalid_content_length_headers(client: AsyncClient) -> None:
     assert res_abc.status_code == 400
     assert "Invalid Content-Length header format" in res_abc.json()["detail"]
 
+
+def test_neon_database_url_normalization() -> None:
+    """
+    Neon connection strings (postgresql://...?sslmode=require&channel_binding=require)
+    must normalize cleanly for SQLAlchemy + asyncpg and disable prepared statement caching
+    on pooled (-pooler) endpoints.
+    """
+    from app.core.database import normalize_async_database_url
+
+    # Direct Neon connection URL
+    direct_raw = "postgresql://user:pass@ep-cool-123.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+    direct_url, direct_args = normalize_async_database_url(direct_raw)
+    assert direct_url == "postgresql+asyncpg://user:pass@ep-cool-123.us-east-2.aws.neon.tech/neondb"
+    assert direct_args == {"ssl": "require"}
+
+    # Pooled Neon connection URL
+    pooled_raw = "postgres://user:pass@ep-cool-123-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require"
+    pooled_url, pooled_args = normalize_async_database_url(pooled_raw)
+    assert pooled_url == "postgresql+asyncpg://user:pass@ep-cool-123-pooler.us-east-2.aws.neon.tech/neondb"
+    assert pooled_args == {"ssl": "require", "statement_cache_size": 0}
+
+    # SQLite passthrough
+    sqlite_url, sqlite_args = normalize_async_database_url("sqlite+aiosqlite:///:memory:")
+    assert sqlite_url == "sqlite+aiosqlite:///:memory:"
+    assert sqlite_args == {}
+
+

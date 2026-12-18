@@ -660,9 +660,11 @@ async def main() -> None:
     args = parser.parse_args()
 
     from app.core.config import settings
+    from app.core.database import normalize_async_database_url
 
-    db_url = args.database_url or os.environ.get("DATABASE_URL") or settings.database_url
-    engine = create_async_engine(db_url, echo=False)
+    raw_db_url = args.database_url or os.environ.get("DATABASE_URL") or settings.database_url
+    db_url, connect_args = normalize_async_database_url(raw_db_url)
+    engine = create_async_engine(db_url, echo=False, connect_args=connect_args)
     session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
     async with session_factory() as session:
